@@ -1,45 +1,43 @@
 # DNScope Beta
 
-Consulta registros DNS no Windows e explica o resultado em português com o Gemini.
+Look up DNS records on Windows and get an explanation from Gemini.
 
-## Primeira configuração
+## Setup
 
-Use Windows com PowerShell, Python 3.11 ou mais recente e conexão à internet. Na pasta do `main.py`, crie um arquivo `.env` com `GEMINI_API_KEY=sua_chave_aqui`. Substitua o valor de exemplo pela sua chave do [Google AI Studio](https://aistudio.google.com/apikey).
+Use Windows with PowerShell, Python 3.11 or later, and an internet connection. To enable Gemini, create a `.env` file next to `main.py` containing `GEMINI_API_KEY=your_api_key_here`. Replace the placeholder with your own key. [Google AI Studio](https://aistudio.google.com/apikey)
 
-O projeto mantém o `.env`, a `.venv` e os relatórios fora do Git. O Gemini recebe o domínio e o resultado DNS para gerar a explicação.
+The `.env` file, virtual environment, and any older reports are excluded from Git. When AI is enabled, DNScope sends the domain and DNS results to Gemini for an explanation.
 
-## Abrir o DNScope
+## Run DNScope
 
-Abra o [main.py](../main.py) com o Python. Se preferir o CMD, entre na pasta do projeto e rode o comando abaixo.
+Open [main.py](../main.py) with Python, or run this command from the project folder in Command Prompt.
 
 ```bat
 py main.py
 ```
 
-Na primeira execução, o programa cria a `.venv` e instala as dependências do [requirements.txt](requirements.txt). Ao executar `py main.py` pelo CMD com o Windows Terminal disponível, o DNScope abre uma nova aba e fecha o CMD de origem quando a nova sessão estiver pronta. Se houver outros processos no mesmo console, o CMD de origem fica aberto.
+On first launch, DNScope creates `.venv` and installs the packages in [requirements.txt](requirements.txt). When started from Command Prompt with Windows Terminal available, DNScope opens a new tab and closes the original Command Prompt once the new session is ready. If other processes share the original console, it stays open.
 
-No início da sessão, escolha o idioma da interface e das explicações do Gemini. Use `1` para português do Brasil (`pt-BR`), `2` para inglês dos EUA (`en-US`) ou `3` para espanhol da Espanha (`es-ES`). Depois, escolha se quer usar o Gemini e digite um domínio (`registro.br`) ou cole um link (`https://example.org/pagina`). Após ver o resultado, escolha `1` para consultar o mesmo domínio, `2` para digitar outro domínio ou `0` para sair.
+Choose `1` for US English (`en-US`), `2` for Brazilian Portuguese (`pt-BR`), or `3` for Spanish as used in Spain (`es-ES`). Press Enter to use English. This choice controls both the interface and Gemini explanations. Then choose whether to use Gemini and enter a domain or link.
 
-O menu divide as opções entre **Registros DNS** e **Modos**. Digite o número ou o nome da opção. Use `8` para desligar a IA durante a sessão e `8` novamente para ligar. Com a IA desligada, as consultas mostram só os resultados DNS.
+The menu groups options under **DNS records** and **Modes**. Enter a number or an option name. Use `8` to toggle AI for the current session.
 
-Na aba, os registros DNS aparecem em azul e a explicação do Gemini em roxo, com formatação para listas e destaques.
+Choose **Summary** to look up `A`, `AAAA`, `MX`, `TXT`, and `CNAME` in one table with a single Gemini explanation. Choose **Quick** to look up an individual record type or the full summary without Gemini. Quick mode works without an API key.
 
-Escolha `Resumo` para ver `A`, `AAAA`, `MX`, `TXT` e `CNAME` do domínio em uma tabela e receber uma única explicação do Gemini. A tabela também indica quando um tipo não retorna registros.
+After viewing a result, choose `1` to look up another record for the same domain, `2` to enter another domain, or `0` to exit.
 
-Escolha `Rápido` (ou `Rapido`) e selecione um tipo ou `Resumo` para ver só os resultados DNS. Esse modo funciona sem chave do Gemini.
+## Record types
 
-## Tipos de consulta
-
-| Tipo | O que significa | Exemplo de valor | Domínio para testar |
+| Type | Meaning | Example value | Domain to try |
 | --- | --- | --- | --- |
-| `A` | Endereço IPv4. | `192.0.2.10` | `example.org` |
-| `AAAA` | Endereço IPv6. | `2001:db8::10` | `example.net` |
-| `MX` | Servidor que recebe e-mails do domínio. Um número menor indica maior prioridade. | `1 clone.registro.br` | `registro.br` |
-| `TXT` | Texto publicado no DNS, usado para verificar domínios ou definir políticas de e-mail, como SPF. | `"v=spf1 -all"` | `example.com` |
-| `CNAME` | Nome de destino de um alias, como um subdomínio que aponta para outro nome. | `ipv6.l.google.com` | `ipv6.google.com` |
+| `A` | IPv4 address. | `192.0.2.10` | `example.org` |
+| `AAAA` | IPv6 address. | `2001:db8::10` | `example.net` |
+| `MX` | Mail server. A lower number indicates higher priority. | `1 clone.registro.br` | `registro.br` |
+| `TXT` | Text used for purposes such as domain verification and email policies like SPF. | `"v=spf1 -all"` | `example.com` |
+| `CNAME` | The canonical domain name that an alias points to. | `ipv6.l.google.com` | `ipv6.google.com` |
 
-## Terminações de domínio
+## Domain endings
 
-Você pode consultar nomes com terminações como `.com`, `.cn`, `.de`, `.net`, `.org`, `.xyz`, `.uk`, `.co.uk`, `.top`, `.ru`, `.br`, `.com.br`, `.nl`, `.info`, `.fr`, `.shop`, `.online`, `.it`, `.eu`, `.au`, `.com.au`, `.ca`, `.store`, `.app`, `.io`, `.ai`, `.dev`, `.tech`, `.bv`, `.sj`, `.aq`, `.pn`, `.tf`, `.hm`, `.gs`, `.google`, `.apple`, `.netflix`, `.amazon`, `.microsoft`, `.bradesco`, `.itau`, `.vivo`, `.globo`, `.pru`, `.aramco`, `.dnp`, `.mtr` e `.williamhill`. Digite o nome completo, como `registro.br`. Os resultados dependem dos registros DNS desse nome.
+You can enter names ending in `.com`, `.cn`, `.de`, `.net`, `.org`, `.xyz`, `.uk`, `.co.uk`, `.top`, `.ru`, `.br`, `.com.br`, `.nl`, `.info`, `.fr`, `.shop`, `.online`, `.it`, `.eu`, `.au`, `.com.au`, `.ca`, `.store`, `.app`, `.io`, `.ai`, `.dev`, `.tech`, `.bv`, `.sj`, `.aq`, `.pn`, `.tf`, `.hm`, `.gs`, `.google`, `.apple`, `.netflix`, `.amazon`, `.microsoft`, `.bradesco`, `.itau`, `.vivo`, `.globo`, `.pru`, `.aramco`, `.dnp`, `.mtr`, and `.williamhill`. Enter the full name, such as `registro.br`. Results depend on the DNS records for that name.
 
-A terminação `.arpa` serve à infraestrutura do DNS. `.example`, `.test`, `.invalid`, `.localhost` e `.onion` são de uso especial. A terminação `.onion` é usada por serviços da rede Tor e fica fora do DNS público consultado pelo DNScope. Na verificação, `.blanco`, `.bananarepublic`, `.ceb`, `.spreadbetting` e `.onyourside` estavam fora da raiz pública. [Raiz pública da IANA](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) · [Nomes de uso especial](https://www.iana.org/assignments/special-use-domain-names) · [RFC 7686](https://www.rfc-editor.org/rfc/rfc7686.html)
+The `.arpa` domain serves DNS infrastructure. `.example`, `.test`, `.invalid`, `.localhost`, and `.onion` are reserved for special use. Tor services use `.onion` outside the public DNS queried by DNScope. `.blanco`, `.bananarepublic`, `.ceb`, `.spreadbetting`, and `.onyourside` were absent from the public DNS root when checked. [IANA DNS root](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) · [IANA special-use domain names](https://www.iana.org/assignments/special-use-domain-names) · [RFC 7686](https://www.rfc-editor.org/rfc/rfc7686.html)

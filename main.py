@@ -43,8 +43,9 @@ BANNER_SHADES = (
     "#70E9F7",
     "#8CF1FA",
 )
-LANGUAGES = {"pt-BR": "Português do Brasil", "en-US": "English (US)", "es-ES": "Español (España)"}
-language = "pt-BR"
+DEFAULT_LANGUAGE = "en-US"
+LANGUAGES = {"en-US": "English (US)", "pt-BR": "Português do Brasil", "es-ES": "Español (España)"}
+language = DEFAULT_LANGUAGE
 TRANSLATIONS = {
     "criado por hlur": ("created by hlur", "creado por hlur"),
     "Consultas DNS com Gemini": ("DNS lookups with Gemini", "Consultas DNS con Gemini"),
@@ -166,7 +167,7 @@ def extract_domain(value: str) -> str:
     if not address.netloc and address.scheme not in ("http", "https"):
         address = urlsplit(f"//{value}")
 
-    # Ler a porta também valida o número quando ele está presente no link.
+    # Reading the port validates it when the link includes one.
     hostname, _ = address.hostname, address.port
     if (
         not hostname
@@ -174,14 +175,14 @@ def extract_domain(value: str) -> str:
         or "\\" in address.netloc
         or (not address.scheme and address.username is not None)
     ):
-        raise ValueError("Domínio ou link inválido.")
+        raise ValueError("Invalid domain or link.")
 
     domain = hostname.encode("idna").decode("ascii").lower().removesuffix(".")
     label_pattern = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
     if len(domain) > 253 or not all(
         re.fullmatch(label_pattern, label) for label in domain.split(".")
     ):
-        raise ValueError("Domínio inválido.")
+        raise ValueError("Invalid domain.")
     return domain
 
 
@@ -418,7 +419,7 @@ def choose_language(console: Console) -> str:
     numbered = {str(index): code for index, code in enumerate(LANGUAGES, start=1)}
     aliases = {code.lower(): code for code in LANGUAGES}
     aliases.update({code[:2]: code for code in LANGUAGES})
-    console.print("Idioma / Language", style=f"bold {BANNER_COLOR}")
+    console.print("Language", style=f"bold {BANNER_COLOR}")
     blocks = [
         Panel.fit(
             Text.assemble((f"[{number}]", BANNER_COLOR), f" {LANGUAGES[code]} ({code})"),
@@ -428,7 +429,9 @@ def choose_language(console: Console) -> str:
     ]
     console.print(Columns(blocks, padding=(0, 1)))
     while True:
-        answer = console.input("Idioma / Language > ").strip().lower()
+        answer = console.input("Language [1] > ").strip().lower()
+        if not answer:
+            return DEFAULT_LANGUAGE
         selected = numbered.get(answer) or aliases.get(answer)
         if selected:
             return selected
@@ -439,7 +442,7 @@ def run_session(ready_marker: Path | None = None) -> int:
     from rich.console import Console
 
     global language
-    language = "pt-BR"
+    language = DEFAULT_LANGUAGE
     console = Console()
     if console.is_terminal:
         console.set_window_title("DNScope")
@@ -486,10 +489,10 @@ def prepare_environment() -> Path:
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as error:
-            raise RuntimeError("Outra instância está preparando a .venv. Tente de novo em instantes.") from error
+            raise RuntimeError("Another instance is setting up .venv. Try again in a moment.") from error
 
         if not python.is_file():
-            print("Criando o ambiente .venv...", flush=True)
+            print("Creating .venv...", flush=True)
             subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
 
         probe = subprocess.run(
@@ -499,7 +502,7 @@ def prepare_environment() -> Path:
             stderr=subprocess.DEVNULL,
         )
         if probe.returncode:
-            print("Instalando as dependências do DNScope...", flush=True)
+            print("Installing DNScope dependencies...", flush=True)
             pip = [str(python), "-m", "pip", "--disable-pip-version-check"]
             if subprocess.run([*pip, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
                 subprocess.run([str(python), "-m", "ensurepip", "--upgrade"], check=True)
@@ -587,18 +590,18 @@ def open_new_tab(terminal: str, command: list[str], origin: tuple[int, ...]) -> 
             if launcher.poll() not in (None, 0):
                 raise OSError("O Windows Terminal não abriu a aba do DNScope.")
             if monotonic() >= deadline:
-                print("Não foi possível confirmar a nova aba. O CMD de origem foi mantido.", file=sys.stderr)
+                print("Could not confirm that the new tab opened. The original CMD is still open.", file=sys.stderr)
                 return 1
             sleep(0.05)
 
     if not close_cmd_origin(origin):
-        print("O DNScope abriu na nova aba. O CMD de origem foi mantido.", file=sys.stderr)
+        print("DNScope opened in a new tab. The original CMD is still open.", file=sys.stderr)
     return 0
 
 
 def main() -> int:
     if os.name != "nt" or sys.version_info < (3, 11):
-        print("Use o Windows com Python 3.11 ou mais recente.", file=sys.stderr)
+        print("Use Windows with Python 3.11 or later.", file=sys.stderr)
         return 1
 
     if sys.argv[1:2] == ["--session"] and len(sys.argv) <= 3:
@@ -611,7 +614,7 @@ def main() -> int:
         print(error, file=sys.stderr)
         return 1
     except (OSError, subprocess.CalledProcessError):
-        print("Falha ao preparar a .venv. Confira a conexão e as instruções em docs/README.md.", file=sys.stderr)
+        print("Could not set up .venv. Check your connection and the instructions in docs/README.md.", file=sys.stderr)
         return 1
 
     command = [str(python), "-I", "-X", "utf8", str(PROJECT_DIR / "main.py"), "--session"]
@@ -632,7 +635,7 @@ def main() -> int:
     try:
         return subprocess.run(command, cwd=PROJECT_DIR).returncode
     except OSError:
-        print("Não foi possível iniciar o DNScope.", file=sys.stderr)
+        print("Could not start DNScope.", file=sys.stderr)
         return 1
 
 
