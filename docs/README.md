@@ -16,7 +16,7 @@ Abra o [main.py](../main.py) com o Python. Se preferir o CMD, entre na pasta do 
 py main.py
 ```
 
-Na primeira execução, o programa cria a `.venv` e instala as dependências do [requirements.txt](requirements.txt). Se já estiver no Windows Terminal, a consulta começa na aba atual. Se estiver no CMD clássico e o Windows Terminal estiver disponível, o DNScope abre em uma aba própria.
+Na primeira execução, o programa cria a `.venv` e instala as dependências do [requirements.txt](requirements.txt). Ao executar `py main.py` pelo CMD com o Windows Terminal disponível, o DNScope abre uma nova aba e fecha o CMD de origem quando a nova sessão estiver pronta. Se houver outros processos no mesmo console, o CMD de origem fica aberto.
 
 Digite um domínio (`registro.br`) ou cole um link (`https://example.org/pagina`). O DNScope usa só o nome do site para consultar o DNS. Escolha o tipo de registro e digite `s` para fazer outra consulta na mesma sessão ou `n` para sair.
 

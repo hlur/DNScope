@@ -9,6 +9,8 @@ import sys
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -17,6 +19,8 @@ if TYPE_CHECKING:
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
+WINDOWS_DIR = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+POWERSHELL = WINDOWS_DIR / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 RECORD_TYPES = ("A", "AAAA", "MX", "TXT", "CNAME")
 TERMINAL_CONTROLS = dict.fromkeys(code for code in (*range(32), *range(127, 160)) if code not in (9, 10))
 BANNER_COLOR = "#22D3EE"
@@ -64,9 +68,8 @@ try {
     exit 1
 }
 """
-    powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     result = subprocess.run(
-        [str(powershell), "-NoProfile", "-NonInteractive", "-Command", command],
+        [str(POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", command],
         env={
             **os.environ,
             "DNSCOPE_DOMAIN": f"{domain}.",
@@ -264,7 +267,7 @@ def save_report(queries: list[QueryResult]) -> Path:
         return path
 
 
-def run_session() -> int:
+def run_session(ready_marker: Path | None = None) -> int:
     from rich.console import Console
     from rich.text import Text
 
@@ -284,6 +287,12 @@ def run_session() -> int:
             console.print("DNScope", style=f"bold {BANNER_COLOR}")
         console.print("Consultas DNS com Gemini", style="dim")
         console.print()
+
+    if ready_marker is not None:
+        try:
+            ready_marker.mkdir()
+        except OSError:
+            pass
 
     queries: list[QueryResult] = []
     while True:
@@ -339,13 +348,103 @@ def prepare_environment() -> Path:
     return python
 
 
+def find_cmd_origin() -> tuple[int, ...]:
+    command = """
+$processId = [uint32]$env:DNSCOPE_LAUNCH_PID
+$chain = @()
+for ($depth = 0; $depth -lt 6; $depth++) {
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction Stop
+    if (-not $process) { exit 1 }
+    $chain += $processId
+    if ($process.Name -ieq 'cmd.exe') { $chain -join ','; exit 0 }
+    if ($process.Name -notin @('python.exe', 'pythonw.exe', 'py.exe')) { exit 1 }
+    $processId = $process.ParentProcessId
+}
+exit 1
+"""
+    try:
+        result = subprocess.run(
+            [str(POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", command],
+            env={**os.environ, "DNSCOPE_LAUNCH_PID": str(os.getpid())},
+            capture_output=True,
+            text=True,
+            timeout=6,
+        )
+        if result.returncode == 0:
+            return tuple(int(pid) for pid in result.stdout.strip().split(","))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return ()
+
+
+def close_cmd_origin(chain: tuple[int, ...]) -> bool:
+    from ctypes import WinDLL, byref, create_unicode_buffer, wintypes
+
+    kernel = WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetConsoleProcessList.argtypes = [wintypes.LPDWORD, wintypes.DWORD]
+    kernel.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, wintypes.LPDWORD,
+    ]
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    process_terminate = 0x0001
+    process_query_limited_information = 0x1000
+    handle = kernel.OpenProcess(process_terminate | process_query_limited_information, False, chain[-1])
+    if not handle:
+        return False
+
+    try:
+        image = create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(image))
+        if not kernel.QueryFullProcessImageNameW(handle, 0, image, byref(size)):
+            return False
+        system_shells = {WINDOWS_DIR / folder / "cmd.exe" for folder in ("System32", "SysWOW64")}
+        if Path(image.value) not in system_shells:
+            return False
+
+        attached = (wintypes.DWORD * len(chain))()
+        count = kernel.GetConsoleProcessList(attached, len(attached))
+        if count != len(chain) or set(attached) != set(chain):
+            return False
+        return bool(kernel.TerminateProcess(handle, 0))
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def open_new_tab(terminal: str, command: list[str], origin: tuple[int, ...]) -> int:
+    tab = [terminal, "-w", "0", "new-tab", "--title", "DNScope", "--startingDirectory", str(PROJECT_DIR)]
+    if not origin:
+        subprocess.Popen([*tab, *command], cwd=PROJECT_DIR)
+        return 0
+
+    with TemporaryDirectory(prefix="dnscope-abertura-", ignore_cleanup_errors=True) as temporary:
+        ready_marker = Path(temporary) / "pronto"
+        launcher = subprocess.Popen([*tab, *command, str(ready_marker)], cwd=PROJECT_DIR)
+        deadline = monotonic() + 10
+        while not ready_marker.is_dir():
+            if launcher.poll() not in (None, 0):
+                raise OSError("O Windows Terminal não abriu a aba do DNScope.")
+            if monotonic() >= deadline:
+                print("Não foi possível confirmar a nova aba. O CMD de origem foi mantido.", file=sys.stderr)
+                return 1
+            sleep(0.05)
+
+    if not close_cmd_origin(origin):
+        print("O DNScope abriu na nova aba. O CMD de origem foi mantido.", file=sys.stderr)
+    return 0
+
+
 def main() -> int:
     if os.name != "nt" or sys.version_info < (3, 11):
         print("Use o Windows com Python 3.11 ou mais recente.", file=sys.stderr)
         return 1
 
-    if sys.argv[1:] == ["--session"]:
-        return run_session()
+    if sys.argv[1:2] == ["--session"] and len(sys.argv) <= 3:
+        ready_marker = Path(sys.argv[2]) if len(sys.argv) == 3 else None
+        return run_session(ready_marker)
 
     try:
         python = prepare_environment()
@@ -363,15 +462,13 @@ def main() -> int:
         or sys.stdout is None
         or (sys.stdin.isatty() and sys.stdout.isatty())
     )
-    if terminal and not os.environ.get("WT_SESSION") and interactive:
-        try:
-            subprocess.Popen(
-                [terminal, "-w", "0", "new-tab", "--title", "DNScope", "--startingDirectory", str(PROJECT_DIR), *command],
-                cwd=PROJECT_DIR,
-            )
-            return 0
-        except OSError:
-            pass
+    if terminal and interactive:
+        origin = find_cmd_origin()
+        if origin or not os.environ.get("WT_SESSION"):
+            try:
+                return open_new_tab(terminal, command, origin)
+            except OSError:
+                pass
 
     try:
         return subprocess.run(command, cwd=PROJECT_DIR).returncode
